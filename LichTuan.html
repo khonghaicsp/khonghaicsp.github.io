@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lịch công việc tuần</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+ body{background:#f4f6f9;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1e293b}
+ @media print{header,#formCard,#settings,.noprint{display:none!important}body{background:#fff}}
+</style>
+</head>
+<body class="min-h-screen">
+<header class="bg-[#003366] text-white sticky top-0 z-20 shadow">
+ <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3 justify-between">
+  <div>
+   <h1 class="font-bold text-lg leading-tight">Lịch công việc tuần</h1>
+   <span id="syncBadge" class="text-[11px] text-blue-200">Chưa kết nối Google Sheet</span>
+  </div>
+  <div class="flex items-center gap-2 text-sm">
+   <button onclick="shiftWeek(-1)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">‹ Tuần trước</button>
+   <button onclick="goToday()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">Tuần này</button>
+   <button onclick="shiftWeek(1)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">Tuần sau ›</button>
+  </div>
+  <div class="flex items-center gap-2 text-sm">
+   <button onclick="pull(true)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">⬇ Tải từ Sheet</button>
+   <button onclick="push(true)" class="px-3 py-1.5 rounded-lg bg-[#0055aa] hover:bg-blue-600">⬆ Đồng bộ ngay</button>
+   <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">In</button>
+  </div>
+ </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-5 space-y-5">
+ <details id="settings" class="bg-white rounded-2xl border border-slate-200 p-4">
+  <summary class="cursor-pointer text-sm font-semibold text-[#003366]">⚙ Cài đặt kết nối Google Sheet</summary>
+  <div class="mt-3 flex flex-col sm:flex-row gap-2">
+   <input id="urlInput" placeholder="Dán URL Web App (kết thúc bằng /exec)" class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-sm">
+   <button onclick="saveUrl()" class="px-4 py-2 rounded-xl bg-[#003366] text-white text-sm font-semibold">Lưu & kết nối</button>
+  </div>
+ </details>
+
+ <div class="flex flex-wrap items-end justify-between gap-2">
+  <div>
+   <h2 id="weekTitle" class="text-xl font-bold text-[#003366]"></h2>
+   <p id="weekStats" class="text-sm text-slate-500"></p>
+  </div>
+ </div>
+
+ <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+  <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-sm text-slate-600 flex flex-wrap justify-between gap-1">
+   <b class="text-[#003366]">Lịch theo giờ</b>
+   <span>🖱 Nhấn giữ chuột và kéo trên cột ngày để chọn khung giờ (mỗi ô 30 phút). Bấm vào thẻ có sẵn để sửa.</span>
+  </div>
+  <div id="grid" class="overflow-auto max-h-[560px]"></div>
+ </section>
+
+ <section id="formCard" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
+  <h3 id="formTitle" class="font-bold text-[#003366] mb-3">Thêm công việc</h3>
+  <form id="f" class="grid grid-cols-2 md:grid-cols-6 gap-3 text-sm">
+   <label class="col-span-2 md:col-span-2">Ngày<input type="date" id="fDate" required class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl"></label>
+   <label>Bắt đầu<input type="time" id="fStart" required value="08:00" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl"></label>
+   <label>Kết thúc<input type="time" id="fEnd" required value="09:00" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl"></label>
+   <label class="col-span-1 md:col-span-1">Loại việc
+    <select id="fCat" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+     <option>Giảng dạy</option><option>Họp</option><option>Nghiên cứu</option><option>Hành chính</option><option>Cá nhân</option><option>Khác</option>
+    </select></label>
+   <label>Trạng thái
+    <select id="fStatus" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+     <option value="todo">Chưa làm</option><option value="doing">Đang làm</option><option value="done">Xong</option><option value="postponed">Hoãn</option>
+    </select></label>
+   <label class="col-span-2 md:col-span-4">Nội dung công việc *<input id="fTitle" required placeholder="VD: Dạy Xác suất thống kê - lớp K65" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl"></label>
+   <label class="col-span-2">Địa điểm<input id="fPlace" placeholder="Phòng / link họp" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl"></label>
+   <label class="col-span-2 md:col-span-6">Ghi chú chi tiết<textarea id="fNote" rows="2" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-xl"></textarea></label>
+   <div class="col-span-2 md:col-span-6 flex gap-2 justify-end">
+    <button type="button" id="btnCancel" onclick="resetForm()" class="hidden px-4 py-2 rounded-xl border border-slate-300">Hủy sửa</button>
+    <button class="px-5 py-2 rounded-xl bg-[#003366] hover:bg-[#0055aa] text-white font-semibold">Lưu công việc</button>
+   </div>
+  </form>
+ </section>
+
+ <section id="week" class="space-y-3"></section>
+</main>
+
+<div id="toast" class="fixed bottom-5 right-5 z-50 space-y-2"></div>
+
+<script>
+const DEFAULT_URL='https://script.google.com/macros/s/AKfycbxzd4-jwkqRWWmNpyy_u7gFKzgPDr9mZX21QLXC3U_zNQQ_4dEakhsF8OU1kJLc95QTSg/exec';
+const K='lich_entries', KU='lich_url', KD='lich_dirty';
+const DAYS=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+const ST={todo:['Chưa làm','bg-slate-100 text-slate-700'],doing:['Đang làm','bg-blue-100 text-blue-700'],done:['Xong','bg-emerald-100 text-emerald-700'],postponed:['Hoãn','bg-amber-100 text-amber-700']};
+let entries=[],weekStart=mondayOf(new Date()),editingId=null,url='',timer=null,busy=false,again=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parseD=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const vn=s=>s.split('-').reverse().join('/');
+function mondayOf(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+const mins=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
+
+function normDate(v){v=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const d=new Date(v);return isNaN(d)?'':ymd(d)}
+function normTime(v){v=String(v||'').trim();const m=v.match(/(\d{1,2}):(\d{2})/);if(m&&!v.includes('T'))return m[1].padStart(2,'0')+':'+m[2];const d=new Date(v);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function norm(r){return{id:String(r.id||'e'+Date.now()+Math.random().toString(36).slice(2,5)),date:normDate(r.date),start:normTime(r.start),end:normTime(r.end),
+ title:String(r.title||''),place:String(r.place||''),category:String(r.category||'Khác'),status:ST[r.status]?r.status:'todo',note:String(r.note||''),updatedAt:Number(r.updatedAt)||Date.now()}}
+
+function save(sync=true){localStorage.setItem(K,JSON.stringify(entries));if(sync){localStorage.setItem(KD,'1');schedule()}}
+function toast(m,err){const t=document.createElement('div');t.className='px-4 py-2 rounded-xl text-white text-sm shadow-lg '+(err?'bg-rose-600':'bg-[#003366]');t.textContent=m;$('toast').appendChild(t);setTimeout(()=>t.remove(),3000)}
+function badge(m){$('syncBadge').textContent=m}
+
+// ---------- Hiển thị ----------
+function render(){
+ renderGrid();
+ const end=new Date(weekStart);end.setDate(end.getDate()+6);
+ $('weekTitle').textContent=`Tuần ${vn(ymd(weekStart))} – ${vn(ymd(end))}`;
+ const days=[...Array(7)].map((_,i)=>{const d=new Date(weekStart);d.setDate(d.getDate()+i);return d});
+ const inWeek=entries.filter(e=>e.date>=ymd(days[0])&&e.date<=ymd(days[6]));
+ const done=inWeek.filter(e=>e.status==='done').length;
+ const hrs=inWeek.reduce((s,e)=>s+Math.max(0,mins(e.end)-mins(e.start)),0)/60;
+ $('weekStats').textContent=`${inWeek.length} công việc · ${done} xong · ${hrs.toFixed(1)} giờ`;
+ const today=ymd(new Date());
+ $('week').innerHTML=days.map(d=>{
+  const key=ymd(d),list=inWeek.filter(e=>e.date===key).sort((a,b)=>mins(a.start)-mins(b.start));
+  const clash=new Set();list.forEach((a,i)=>list.forEach((b,j)=>{if(i<j&&mins(a.start)<mins(b.end)&&mins(b.start)<mins(a.end)){clash.add(a.id);clash.add(b.id)}}));
+  return `<div class="bg-white rounded-2xl border ${key===today?'border-[#0055aa] ring-1 ring-[#0055aa]/30':'border-slate-200'} overflow-hidden">
+   <div class="flex items-center justify-between px-4 py-2 ${key===today?'bg-[#003366] text-white':'bg-slate-50'}">
+    <b>${DAYS[d.getDay()]} · ${vn(key)}${key===today?' (Hôm nay)':''}</b>
+    <button data-add="${key}" class="noprint text-xs px-2.5 py-1 rounded-lg ${key===today?'bg-white/20':'bg-white border border-slate-200'}">+ Thêm</button>
+   </div>
+   ${list.length?list.map(e=>`<div class="px-4 py-3 border-t border-slate-100 flex flex-wrap items-start gap-3 text-sm">
+     <div class="w-28 font-semibold text-[#003366] shrink-0">${esc(e.start)} – ${esc(e.end)}${clash.has(e.id)?'<div class="text-[11px] text-rose-600 font-medium">⚠ Trùng giờ</div>':''}</div>
+     <div class="flex-1 min-w-[200px]">
+      <div class="font-semibold ${e.status==='done'?'line-through text-slate-400':''}">${esc(e.title)}</div>
+      <div class="text-xs text-slate-500">${esc(e.category)}${e.place?' · 📍 '+esc(e.place):''}</div>
+      ${e.note?`<div class="text-xs text-slate-600 mt-1 whitespace-pre-line">${esc(e.note)}</div>`:''}
+     </div>
+     <select data-st="${esc(e.id)}" class="noprint text-xs rounded-lg px-2 py-1 border-0 ${ST[e.status][1]}">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===e.status?'selected':''}>${v[0]}</option>`).join('')}</select>
+     <div class="noprint flex gap-1"><button data-edit="${esc(e.id)}" class="px-2 py-1 rounded-lg hover:bg-blue-50" title="Sửa">✏️</button><button data-del="${esc(e.id)}" class="px-2 py-1 rounded-lg hover:bg-rose-50" title="Xóa">🗑</button></div>
+    </div>`).join(''):'<div class="px-4 py-3 text-sm text-slate-400 italic border-t border-slate-100">Chưa có lịch</div>'}
+  </div>`}).join('');
+}
+$('week').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.add){resetForm();$('fDate').value=b.dataset.add;$('fTitle').focus();$('formCard').scrollIntoView({behavior:'smooth'})}
+ if(b.dataset.edit)editEntry(b.dataset.edit);
+ if(b.dataset.del&&confirm('Xóa công việc này?')){entries=entries.filter(x=>x.id!==b.dataset.del);save();render()}
+});
+$('week').addEventListener('change',e=>{
+ const id=e.target.dataset.st;if(!id)return;
+ const x=entries.find(v=>v.id===id);x.status=e.target.value;x.updatedAt=Date.now();save();render();
+});
+function shiftWeek(n){weekStart.setDate(weekStart.getDate()+7*n);render()}
+function goToday(){weekStart=mondayOf(new Date());render()}
+
+// ---------- Lưới giờ: kéo chuột chọn khung giờ ----------
+const G0=6,G1=22,PX=22; // hiển thị 06:00–22:00, mỗi ô 30 phút cao 22px
+const BLK={todo:'bg-slate-100 border-slate-300 text-slate-700',doing:'bg-blue-100 border-blue-300 text-blue-800',done:'bg-emerald-100 border-emerald-300 text-emerald-800 opacity-70',postponed:'bg-amber-100 border-amber-300 text-amber-800'};
+const fmtT=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+let drag=null;
+function renderGrid(){
+ const days=[...Array(7)].map((_,i)=>{const d=new Date(weekStart);d.setDate(d.getDate()+i);return d});
+ const today=ymd(new Date()),H=(G1-G0)*2*PX;
+ const line=`repeating-linear-gradient(to bottom,transparent 0,transparent ${PX-1}px,#e2e8f0 ${PX-1}px,#e2e8f0 ${PX}px)`;
+ let h='<div class="grid min-w-[760px]" style="grid-template-columns:48px repeat(7,1fr)"><div class="sticky top-0 z-10 bg-white border-b border-slate-200"></div>';
+ h+=days.map(d=>`<div class="sticky top-0 z-10 text-center text-xs font-semibold py-1.5 border-b border-l border-slate-200 ${ymd(d)===today?'bg-[#003366] text-white':'bg-slate-50'}">${DAYS[d.getDay()]}<br>${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}</div>`).join('');
+ h+=`<div class="relative" style="height:${H}px">`+[...Array(G1-G0)].map((_,i)=>`<div class="absolute right-1 text-[10px] text-slate-400" style="top:${i*2*PX+1}px">${String(G0+i).padStart(2,'0')}:00</div>`).join('')+'</div>';
+ days.forEach(d=>{
+  const key=ymd(d);
+  h+=`<div class="gcol relative border-l border-slate-200 cursor-crosshair select-none ${key===today?'bg-blue-50/40':''}" data-day="${key}" style="height:${H}px;background-image:${line}">`;
+  entries.filter(e=>e.date===key).forEach(e=>{
+   const a=Math.max(mins(e.start),G0*60),b=Math.min(mins(e.end),G1*60);if(b<=a)return;
+   h+=`<div data-blk="${esc(e.id)}" title="${esc(e.start+'–'+e.end+' '+e.title)}" class="absolute left-0.5 right-0.5 rounded-md px-1 py-0.5 text-[11px] leading-tight overflow-hidden cursor-pointer border ${BLK[e.status]}" style="top:${(a-G0*60)/30*PX}px;height:${Math.max((b-a)/30*PX-2,14)}px"><b>${esc(e.start)}</b> ${esc(e.title)}</div>`});
+  h+='</div>'});
+ $('grid').innerHTML=h+'</div>';
+}
+const slotAt=(col,y)=>Math.min(Math.max(Math.floor((y-col.getBoundingClientRect().top)/PX),0),(G1-G0)*2-1);
+function paintSel(){
+ const s=Math.min(drag.a,drag.b),e=Math.max(drag.a,drag.b)+1;
+ drag.box.style.top=s*PX+'px';drag.box.style.height=(e-s)*PX+'px';
+ drag.box.textContent=fmtT(G0*60+s*30)+' – '+fmtT(G0*60+e*30);
+}
+$('grid').addEventListener('mousedown',ev=>{
+ const col=ev.target.closest('.gcol');
+ if(!col||ev.button||ev.target.closest('[data-blk]'))return;
+ ev.preventDefault();
+ const box=document.createElement('div');
+ box.className='absolute left-0.5 right-0.5 rounded-md bg-[#0055aa]/30 border-2 border-[#0055aa] text-[11px] text-[#003366] font-semibold px-1 pointer-events-none z-[5]';
+ col.appendChild(box);
+ const i=slotAt(col,ev.clientY);drag={col,a:i,b:i,box};paintSel();
+});
+document.addEventListener('mousemove',ev=>{if(drag){drag.b=slotAt(drag.col,ev.clientY);paintSel()}});
+document.addEventListener('mouseup',()=>{
+ if(!drag)return;
+ const s=Math.min(drag.a,drag.b),e=Math.max(drag.a,drag.b)+1,day=drag.col.dataset.day;
+ drag.box.remove();drag=null;
+ resetForm();
+ $('fDate').value=day;$('fStart').value=fmtT(G0*60+s*30);$('fEnd').value=fmtT(G0*60+e*30);
+ $('formTitle').textContent=`Thêm công việc ${$('fStart').value} – ${$('fEnd').value} ngày ${vn(day)}`;
+ $('formCard').scrollIntoView({behavior:'smooth',block:'center'});
+ setTimeout(()=>$('fTitle').focus({preventScroll:true}),350);
+});
+$('grid').addEventListener('click',ev=>{const b=ev.target.closest('[data-blk]');if(b)editEntry(b.dataset.blk)});
+
+// ---------- Form ----------
+function resetForm(){editingId=null;$('f').reset();$('fDate').value=ymd(new Date()>=weekStart&&ymd(new Date())<=ymd(new Date(weekStart.getTime()+6*864e5))?new Date():weekStart);
+ $('fStart').value='08:00';$('fEnd').value='09:00';$('formTitle').textContent='Thêm công việc';$('btnCancel').classList.add('hidden')}
+function editEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;editingId=id;
+ $('fDate').value=e.date;$('fStart').value=e.start;$('fEnd').value=e.end;$('fCat').value=e.category;$('fStatus').value=e.status;
+ $('fTitle').value=e.title;$('fPlace').value=e.place;$('fNote').value=e.note;
+ $('formTitle').textContent='Chỉnh sửa công việc';$('btnCancel').classList.remove('hidden');$('formCard').scrollIntoView({behavior:'smooth'})}
+$('f').addEventListener('submit',ev=>{
+ ev.preventDefault();
+ if(mins($('fEnd').value)<=mins($('fStart').value)){toast('Giờ kết thúc phải sau giờ bắt đầu',true);return}
+ const data={date:$('fDate').value,start:$('fStart').value,end:$('fEnd').value,category:$('fCat').value,status:$('fStatus').value,
+  title:$('fTitle').value.trim(),place:$('fPlace').value.trim(),note:$('fNote').value.trim(),updatedAt:Date.now()};
+ if(editingId){Object.assign(entries.find(x=>x.id===editingId),data)}else{entries.push({id:'e'+Date.now()+Math.random().toString(36).slice(2,5),...data})}
+ weekStart=mondayOf(parseD(data.date));save();render();resetForm();toast('Đã lưu công việc');
+});
+
+// ---------- Đồng bộ Google Sheet ----------
+function saveUrl(){url=$('urlInput').value.trim();localStorage.setItem(KU,url);if(url){toast('Đã lưu URL');pull(true)}else badge('Chưa kết nối Google Sheet')}
+function schedule(){if(!url)return;badge('Chờ đồng bộ…');clearTimeout(timer);timer=setTimeout(()=>push(false),700)}
+async function push(manual){
+ clearTimeout(timer);
+ if(!url){if(manual){toast('Hãy dán URL Web App trong phần Cài đặt',true);$('settings').open=true}return}
+ if(busy){again=true;return}
+ busy=true;badge('Đang lưu lên Sheet…');
+ try{
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(entries)});
+  const j=await r.json();if(j.status!=='success')throw new Error(j.message||'Lỗi GAS');
+  if(!again)localStorage.removeItem(KD);
+  badge('Đã đồng bộ '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}));
+  if(manual)toast(`Đã đẩy ${j.count} dòng lên Sheet`);
+ }catch(err){console.error(err);badge('Lỗi kết nối – đã lưu trên máy');if(manual)toast('Không kết nối được Google Sheet',true)}
+ finally{busy=false;if(again){again=false;push(false)}}
+}
+async function pull(manual){
+ if(!url){if(manual){toast('Hãy dán URL Web App trong phần Cài đặt',true);$('settings').open=true}return}
+ if(!manual&&localStorage.getItem(KD)&&entries.length){push(false);return}   // có thay đổi chưa đẩy -> đẩy trước
+ badge('Đang tải từ Sheet…');
+ try{
+  const r=await fetch(url+'?t='+Date.now());const arr=await r.json();
+  if(!Array.isArray(arr))throw new Error('Sai định dạng');
+  entries=arr.map(norm).filter(e=>e.date);
+  save(false);localStorage.removeItem(KD);render();
+  badge('Đã đồng bộ '+new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}));
+  if(manual)toast(`Đã tải ${entries.length} công việc`);
+ }catch(err){console.error(err);badge('Lỗi kết nối – dùng bản trên máy');if(manual)toast('Không tải được từ Google Sheet',true)}
+}
+
+// ---------- Khởi động ----------
+try{entries=(JSON.parse(localStorage.getItem(K))||[]).map(norm)}catch(e){entries=[]}
+url=localStorage.getItem(KU)||DEFAULT_URL;$('urlInput').value=url;
+if(url)badge('Đang kết nối…');
+resetForm();render();pull(false);
+</script>
+</body>
+</html>
