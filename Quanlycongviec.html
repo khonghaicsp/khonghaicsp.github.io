@@ -1,0 +1,1668 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow Pro - Quản Lý Công Việc Chuyên Nghiệp</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            dark: '#003366',
+                            light: '#0055aa',
+                            bg: '#f4f6f9',
+                            hover: '#002244'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: 'Inter', sans-serif;
+            color: #1e293b;
+        }
+        /* Tùy chỉnh thanh cuộn */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Hiệu ứng kéo thả Kanban */
+        .kanban-col.drag-over {
+            background-color: #e2e8f0;
+            border: 2px dashed #0055aa;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .animate-fadeIn { animation: fadeIn .2s ease-out; }
+        .task-card.dragging {
+            opacity: 0.5;
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- HEADER / NAVBAR -->
+    <header class="bg-[#003366] text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:h-16 flex flex-wrap items-center justify-between gap-3">
+            <!-- Logo & Tên ứng dụng + Trạng thái đồng bộ Google Sheets -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-[#0055aa] flex items-center justify-center shadow-inner border border-white/15 shrink-0">
+                    <i class="fa-solid fa-layer-group text-lg text-white"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-tight">TaskFlow Pro</h1>
+                        <!-- Chỉ báo trạng thái đồng bộ Google Sheets -->
+                        <div id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#002244] text-blue-200 border border-white/10 transition-all">
+                            <i id="syncStatusIcon" class="fa-solid fa-cloud text-sky-300"></i>
+                            <span id="syncStatusText">Sẵn sàng đồng bộ</span>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-blue-200 hidden sm:block">Hệ thống quản lý tiến độ & đồng bộ Google Sheets</p>
+                </div>
+            </div>
+
+            <!-- Các nút hành động nhanh -->
+            <div class="flex items-center gap-2 sm:gap-2.5 ml-auto">
+                <!-- Nhóm điều khiển Google Sheets (Pull / Push) -->
+                <div class="flex items-center bg-[#00264d] rounded-xl p-1 border border-white/10">
+                    <button onclick="loadFromGoogleSheet(true)" title="Tải dữ liệu mới nhất từ Google Sheets (Pull)" class="px-2.5 py-1.5 text-xs font-medium text-emerald-200 hover:text-white hover:bg-[#0055aa] rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-cloud-arrow-down"></i>
+                        <span class="hidden md:inline">Tải từ Sheet</span>
+                    </button>
+                    <button onclick="syncToGoogleSheet(true)" title="Đẩy toàn bộ dữ liệu lên Google Sheets ngay (Push)" class="px-2.5 py-1.5 text-xs font-medium text-sky-200 hover:text-white hover:bg-[#0055aa] rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span class="hidden md:inline">Đồng bộ ngay</span>
+                    </button>
+                </div>
+
+                <!-- Xuất / Nhập JSON & Khôi phục mẫu -->
+                <div class="flex items-center bg-[#00264d] rounded-xl p-1 border border-white/10">
+                    <button onclick="exportData()" title="Xuất dữ liệu sao lưu (JSON)" class="px-2.5 py-1.5 text-xs font-medium text-blue-100 hover:text-white hover:bg-[#0055aa] rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i>
+                        <span class="hidden xl:inline">Xuất JSON</span>
+                    </button>
+                    <label title="Nhập dữ liệu từ tệp JSON" class="cursor-pointer px-2.5 py-1.5 text-xs font-medium text-blue-100 hover:text-white hover:bg-[#0055aa] rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-upload"></i>
+                        <span class="hidden xl:inline">Nhập JSON</span>
+                        <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)">
+                    </label>
+                    <button onclick="openResetModal()" title="Nạp dữ liệu mẫu" class="px-2.5 py-1.5 text-xs font-medium text-blue-200 hover:text-white hover:bg-[#0055aa] rounded-lg transition">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                </div>
+
+                <!-- Nút Thêm công việc -->
+                <button onclick="openTaskModal()" class="bg-[#0055aa] hover:bg-blue-600 text-white font-semibold px-3.5 sm:px-4 py-2 rounded-xl shadow-sm transition flex items-center gap-2 text-sm border border-blue-400/30">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Thêm công việc</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. DASHBOARD TỔNG QUAN NHANH -->
+        <section aria-label="Thống kê tổng quan" class="space-y-4">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <!-- Card 1: Tổng số -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs sm:text-sm font-medium text-slate-500">Tổng công việc</p>
+                        <p id="statTotal" class="text-2xl sm:text-3xl font-bold text-[#003366] mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-blue-50 text-[#0055aa] flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-list-check"></i>
+                    </div>
+                </div>
+
+                <!-- Card 2: Đang thực hiện -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs sm:text-sm font-medium text-slate-500">Đang thực hiện</p>
+                        <p id="statInProgress" class="text-2xl sm:text-3xl font-bold text-[#0055aa] mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-spinner"></i>
+                    </div>
+                </div>
+
+                <!-- Card 3: Hoàn thành -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs sm:text-sm font-medium text-slate-500">Hoàn thành</p>
+                        <p id="statDone" class="text-2xl sm:text-3xl font-bold text-emerald-600 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                </div>
+
+                <!-- Card 4: Quá hạn -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs sm:text-sm font-medium text-slate-500">Quá hạn</p>
+                        <p id="statOverdue" class="text-2xl sm:text-3xl font-bold text-rose-600 mt-1">0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Thanh tiến độ tổng thể -->
+            <div class="bg-white rounded-2xl p-4 sm:px-6 sm:py-4 shadow-sm border border-slate-200/80">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-semibold text-[#003366]">Tiến độ hoàn thành tổng thể</span>
+                        <span id="progressDetailText" class="text-xs text-slate-500">(0/0 công việc)</span>
+                    </div>
+                    <span id="progressPercentText" class="text-sm font-bold text-[#0055aa]">0%</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="overallProgressBar" class="h-full bg-gradient-to-r from-[#003366] to-[#0055aa] rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. THANH CÔNG CỤ TÌM KIẾM, BỘ LỌC & CHUYỂN CHẾ ĐỘ XEM -->
+        <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+            <div class="flex flex-col lg:flex-row gap-3 justify-between">
+                <!-- Tìm kiếm thời gian thực -->
+                <div class="relative flex-1 min-w-[220px]">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text" id="searchInput" oninput="handleFilterChange()" placeholder="Tìm kiếm theo tiêu đề, mô tả hoặc việc nhỏ..." 
+                        class="w-full pl-10 pr-9 py-2 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white transition">
+                    <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Các bộ lọc & Sắp xếp -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Lọc Danh mục -->
+                    <select id="filterCategory" onchange="handleFilterChange()" class="bg-[#f4f6f9] border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0055aa]">
+                        <option value="all">Tất cả danh mục</option>
+                    </select>
+
+                    <!-- Lọc Mức độ ưu tiên -->
+                    <select id="filterPriority" onchange="handleFilterChange()" class="bg-[#f4f6f9] border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0055aa]">
+                        <option value="all">Mọi mức ưu tiên</option>
+                        <option value="high">Ưu tiên: Cao</option>
+                        <option value="medium">Ưu tiên: Trung bình</option>
+                        <option value="low">Ưu tiên: Thấp</option>
+                    </select>
+
+                    <!-- Lọc Trạng thái (Áp dụng chủ yếu cho List View) -->
+                    <select id="filterStatus" onchange="handleFilterChange()" class="bg-[#f4f6f9] border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0055aa]">
+                        <option value="all">Mọi trạng thái</option>
+                        <option value="todo">Cần làm</option>
+                        <option value="inprogress">Đang làm</option>
+                        <option value="done">Hoàn thành</option>
+                        <option value="overdue">Quá hạn</option>
+                    </select>
+
+                    <!-- Sắp xếp -->
+                    <select id="sortBy" onchange="handleFilterChange()" class="bg-[#f4f6f9] border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0055aa]">
+                        <option value="dueDateAsc">Hạn chót: Gần nhất</option>
+                        <option value="dueDateDesc">Hạn chót: Xa nhất</option>
+                        <option value="priorityDesc">Ưu tiên: Cao → Thấp</option>
+                        <option value="createdDesc">Mới tạo gần đây</option>
+                    </select>
+
+                    <!-- Nút chuyển đổi View (List / Kanban) -->
+                    <div class="flex items-center bg-[#f4f6f9] p-1 rounded-xl border border-slate-200 ml-auto lg:ml-1">
+                        <button id="btnViewList" onclick="switchView('list')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-[#003366] text-white shadow-sm">
+                            <i class="fa-solid fa-list"></i>
+                            <span>Danh sách</span>
+                        </button>
+                        <button id="btnViewKanban" onclick="switchView('kanban')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-[#003366]">
+                            <i class="fa-solid fa-table-columns"></i>
+                            <span>Kanban</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. KHU VỰC HIỂN THỊ CÔNG VIỆC -->
+        <!-- 3A. LIST VIEW -->
+        <section id="listViewContainer" class="space-y-3">
+            <!-- Render bằng JS -->
+        </section>
+
+        <!-- 3B. KANBAN VIEW (3 CỘT) -->
+        <section id="kanbanViewContainer" class="hidden grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <!-- Cột 1: Cần làm -->
+            <div class="kanban-col bg-slate-200/60 rounded-2xl p-3.5 border border-slate-200 min-h-[420px] flex flex-col gap-3 transition-colors"
+                 data-status="todo" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'todo')">
+                <div class="flex items-center justify-between px-1">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                        <h2 class="font-bold text-sm text-[#003366] uppercase tracking-wider">Cần làm</h2>
+                    </div>
+                    <span id="countKanbanTodo" class="bg-white text-slate-700 text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">0</span>
+                </div>
+                <div id="kanbanTodoList" class="space-y-3 flex-1"></div>
+            </div>
+
+            <!-- Cột 2: Đang làm -->
+            <div class="kanban-col bg-blue-50/70 rounded-2xl p-3.5 border border-blue-100 min-h-[420px] flex flex-col gap-3 transition-colors"
+                 data-status="inprogress" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'inprogress')">
+                <div class="flex items-center justify-between px-1">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#0055aa]"></span>
+                        <h2 class="font-bold text-sm text-[#003366] uppercase tracking-wider">Đang làm</h2>
+                    </div>
+                    <span id="countKanbanInProgress" class="bg-white text-[#0055aa] text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">0</span>
+                </div>
+                <div id="kanbanInProgressList" class="space-y-3 flex-1"></div>
+            </div>
+
+            <!-- Cột 3: Hoàn thành -->
+            <div class="kanban-col bg-emerald-50/60 rounded-2xl p-3.5 border border-emerald-100 min-h-[420px] flex flex-col gap-3 transition-colors"
+                 data-status="done" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, 'done')">
+                <div class="flex items-center justify-between px-1">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        <h2 class="font-bold text-sm text-[#003366] uppercase tracking-wider">Hoàn thành</h2>
+                    </div>
+                    <span id="countKanbanDone" class="bg-white text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">0</span>
+                </div>
+                <div id="kanbanDoneList" class="space-y-3 flex-1"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>© 2026 <strong class="text-[#003366]">TaskFlow Pro</strong> — Tự động lưu cục bộ & đồng bộ hai chiều với Google Sheets.</p>
+            <p>Mẹo: Kéo thả thẻ trong chế độ <strong>Kanban</strong> để cập nhật trạng thái tức thì lên đám mây.</p>
+        </div>
+    </footer>
+
+    <!-- MODAL THÊM / CHỈNH SỬA CÔNG VIỆC -->
+    <div id="taskModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto animate-fadeIn">
+            <!-- Modal Header -->
+            <div class="bg-[#003366] text-white px-6 py-4 flex items-center justify-between">
+                <h3 id="modalTitle" class="text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>Thêm công việc mới</span>
+                </h3>
+                <button onclick="closeTaskModal()" class="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <form id="taskForm" onsubmit="saveTask(event)" class="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+                <input type="hidden" id="taskId">
+
+                <!-- Tiêu đề -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Tiêu đề công việc <span class="text-rose-500">*</span>
+                    </label>
+                    <input type="text" id="taskTitleInput" required placeholder="Ví dụ: Soạn đề cương bài giảng Xác suất Thống kê..."
+                        class="w-full px-3.5 py-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white transition">
+                </div>
+
+                <!-- Mô tả chi tiết -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Mô tả chi tiết
+                    </label>
+                    <textarea id="taskDescInput" rows="3" placeholder="Ghi chú nội dung, tài liệu tham khảo hoặc yêu cầu cụ thể..."
+                        class="w-full px-3.5 py-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white transition"></textarea>
+                </div>
+
+                <!-- Grid 2 cột: Danh mục & Mức độ ưu tiên -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Danh mục + Thêm danh mục tùy chỉnh -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                            Danh mục phân loại
+                        </label>
+                        <div class="flex gap-2">
+                            <select id="taskCategoryInput" class="flex-1 px-3 py-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white">
+                                <!-- Render options -->
+                            </select>
+                            <button type="button" onclick="toggleCustomCategoryBox()" title="Thêm danh mục mới"
+                                class="px-3 py-2.5 bg-blue-50 text-[#0055aa] hover:bg-blue-100 rounded-xl border border-blue-200 text-sm font-medium transition">
+                                <i class="fa-solid fa-folder-plus"></i>
+                            </button>
+                        </div>
+                        <!-- Ô nhập danh mục tùy chỉnh -->
+                        <div id="customCategoryBox" class="hidden mt-2 flex gap-2">
+                            <input type="text" id="newCategoryName" placeholder="Tên danh mục mới..."
+                                class="flex-1 px-3 py-1.5 bg-white border border-blue-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#0055aa]">
+                            <button type="button" onclick="addCustomCategory()" class="px-3 py-1.5 bg-[#0055aa] text-white rounded-xl text-xs font-semibold hover:bg-[#003366]">
+                                Lưu
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Mức độ ưu tiên -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                            Mức độ ưu tiên
+                        </label>
+                        <select id="taskPriorityInput" class="w-full px-3.5 py-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white">
+                            <option value="high">🔴 Cao (Khẩn cấp / Quan trọng)</option>
+                            <option value="medium" selected>🟡 Trung bình</option>
+                            <option value="low">🟢 Thấp</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Grid 2 cột: Trạng thái & Ngày hết hạn -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                            Trạng thái hiện tại
+                        </label>
+                        <select id="taskStatusInput" class="w-full px-3.5 py-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white">
+                            <option value="todo">Cần làm</option>
+                            <option value="inprogress">Đang làm</option>
+                            <option value="done">Hoàn thành</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                            Ngày hết hạn (Deadline) <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="date" id="taskDueDateInput" required
+                            class="w-full px-3.5 py-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white">
+                    </div>
+                </div>
+
+                <!-- Danh sách việc nhỏ (Subtasks / Checklist) -->
+                <div class="pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                            Danh sách việc nhỏ (Checklist)
+                        </label>
+                        <span id="modalSubtaskCount" class="text-xs text-slate-500">0 mục</span>
+                    </div>
+
+                    <!-- Ô thêm subtask -->
+                    <div class="flex gap-2 mb-3">
+                        <input type="text" id="newSubtaskInput" onkeydown="if(event.key==='Enter'){event.preventDefault(); addModalSubtask();}"
+                            placeholder="Nhập đầu việc nhỏ và nhấn Thêm..."
+                            class="flex-1 px-3.5 py-2 bg-[#f4f6f9] border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0055aa] focus:bg-white">
+                        <button type="button" onclick="addModalSubtask()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Thêm</span>
+                        </button>
+                    </div>
+
+                    <!-- Danh sách các subtask đang chỉnh sửa -->
+                    <ul id="modalSubtaskList" class="space-y-2 max-h-44 overflow-y-auto pr-1">
+                        <!-- Render subtasks -->
+                    </ul>
+                </div>
+
+                <!-- Footer Buttons -->
+                <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+                    <button type="button" onclick="closeTaskModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-medium transition">
+                        Hủy bỏ
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#003366] hover:bg-[#0055aa] text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Lưu công việc</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL XÁC NHẬN XÓA / KHÔI PHỤC (Thay thế confirm()) -->
+    <div id="confirmModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center gap-3 text-rose-600">
+                <div class="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                </div>
+                <h3 id="confirmModalTitle" class="text-lg font-bold text-slate-800">Xác nhận thao tác</h3>
+            </div>
+            <p id="confirmModalMessage" class="text-sm text-slate-600 leading-relaxed">
+                Bạn có chắc chắn muốn thực hiện hành động này không?
+            </p>
+            <div class="flex justify-end gap-3 pt-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-medium">
+                    Hủy
+                </button>
+                <button id="confirmModalActionBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm">
+                    Xác nhận
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // ==========================================
+        // 1. CẤU HÌNH KẾT NỐI GOOGLE APPS SCRIPT & LOCALSTORAGE
+        // ==========================================
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxfjh5jZReTGNgLPng5dk4YTm8Tpcw0rUWJfM8ErJ09ZOkv5DCDM6MlyOhzlmeDYM3I/exec";
+        const STORAGE_KEY_TASKS = 'taskflow_tasks';
+        const STORAGE_KEY_CATEGORIES = 'taskflow_pro_categories_v1';
+        const STORAGE_KEY_SYNCED_FLAG = 'taskflow_has_synced_once';
+        const STORAGE_KEY_DIRTY = 'taskflow_dirty';
+
+        const DEFAULT_CATEGORIES = ['Giảng dạy', 'Nghiên cứu', 'Hành chính', 'Cá nhân'];
+
+        // Hàm tạo ngày tương đối so với hôm nay (offsetDays: số ngày cộng/trừ)
+        function getRelativeDate(offsetDays) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // Bộ dữ liệu mẫu khởi tạo lần đầu khi cả Google Sheet và LocalStorage đều trống
+        const SAMPLE_TASKS = [
+            {
+                id: 'task-sample-1',
+                title: 'Hoàn thiện bài giảng chương Ước lượng điểm & Khoảng tin cậy',
+                description: 'Bổ sung ví dụ minh họa trực quan về tính không chệch, hiệu quả và vững của hàm ước lượng.',
+                category: 'Giảng dạy',
+                priority: 'high',
+                status: 'inprogress',
+                dueDate: getRelativeDate(2),
+                createdAt: Date.now() - 86400000 * 2,
+                subtasks: [
+                    { id: 'st-101', text: 'Soạn slide dẫn nhập bài toán thực tế', done: true },
+                    { id: 'st-102', text: 'Thêm ví dụ chứng minh phương sai mẫu hiệu chỉnh S²', done: true },
+                    { id: 'st-103', text: 'Tạo bộ 5 câu hỏi trắc nghiệm cuối giờ', done: false }
+                ]
+            },
+            {
+                id: 'task-sample-2',
+                title: 'Tổng hợp số liệu khảo sát sinh viên học kỳ I',
+                description: 'Làm sạch dữ liệu và chạy thống kê mô tả trên phần mềm.',
+                category: 'Nghiên cứu',
+                priority: 'medium',
+                status: 'todo',
+                dueDate: getRelativeDate(5),
+                createdAt: Date.now() - 86400000,
+                subtasks: [
+                    { id: 'st-201', text: 'Kiểm tra các giá trị ngoại lai (outliers)', done: false },
+                    { id: 'st-202', text: 'Xuất bảng biểu tóm tắt', done: false }
+                ]
+            },
+            {
+                id: 'task-sample-3',
+                title: 'Nộp báo cáo kế hoạch chuyên môn tháng',
+                description: 'Gửi bản mềm qua hệ thống hành chính của khoa.',
+                category: 'Hành chính',
+                priority: 'high',
+                status: 'done',
+                dueDate: getRelativeDate(-1),
+                createdAt: Date.now() - 86400000 * 4,
+                subtasks: []
+            }
+        ];
+
+        // Trạng thái ứng dụng & hàng đợi đồng bộ
+        let tasks = [];
+        let categories = [];
+        let currentView = 'list'; // 'list' | 'kanban'
+        let modalSubtasks = []; // Subtasks tạm thời trong modal
+        let draggedTaskId = null;
+
+        let syncDebounceTimer = null;
+        let isSyncingToCloud = false;
+        let pendingSyncAfterCurrent = false;
+
+        // Khởi chạy khi tải trang: Hiển thị cache ngay lập tức, sau đó tải từ Google Sheets
+        document.addEventListener('DOMContentLoaded', () => {
+            loadLocalCache();
+            populateCategorySelects();
+            renderAll();
+            // Tự động kéo dữ liệu mới nhất từ Google Sheets
+            loadFromGoogleSheet(false);
+        });
+
+        // ==========================================
+        // 2. QUẢN LÝ DỮ LIỆU CỤC BỘ & ĐỒNG BỘ GOOGLE SHEETS
+        // ==========================================
+        function loadLocalCache() {
+            try {
+                const savedTasks = localStorage.getItem(STORAGE_KEY_TASKS);
+                const savedCategories = localStorage.getItem(STORAGE_KEY_CATEGORIES);
+
+                if (savedTasks) {
+                    const parsed = JSON.parse(savedTasks);
+                    tasks = Array.isArray(parsed) ? parsed.map(normalizeTaskFromCloud) : [];
+                } else {
+                    tasks = [];
+                }
+
+                if (savedCategories) {
+                    categories = JSON.parse(savedCategories);
+                } else {
+                    categories = [...DEFAULT_CATEGORIES];
+                    saveCategoriesToStorage();
+                }
+                syncCategoriesFromTasks();
+            } catch (error) {
+                console.error('Lỗi đọc dữ liệu LocalStorage:', error);
+                tasks = [];
+                categories = [...DEFAULT_CATEGORIES];
+            }
+        }
+
+        // Lưu cục bộ ngay lập tức và kích hoạt đẩy lên Google Sheets (debounce 600ms)
+        function saveTasksToStorage(triggerCloudSync = true) {
+            localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+            syncCategoriesFromTasks();
+            if (triggerCloudSync) {
+                scheduleCloudSync();
+            }
+        }
+
+        function saveCategoriesToStorage() {
+            localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(categories));
+        }
+
+        // Tự động bổ sung các danh mục có trong tasks vào danh sách danh mục
+        function syncCategoriesFromTasks() {
+            let changed = false;
+            tasks.forEach(t => {
+                if (t.category && !categories.includes(t.category)) {
+                    categories.push(t.category);
+                    changed = true;
+                }
+            });
+            if (changed) {
+                saveCategoriesToStorage();
+                populateCategorySelects();
+            }
+        }
+
+        // Chuẩn hóa dữ liệu nhận từ Google Sheets (xử lý ISO date & mảng subtasks)
+        function normalizeDueDate(rawDate) {
+            if (!rawDate) return '';
+            const str = String(rawDate).trim();
+            // Nếu đã đúng chuẩn YYYY-MM-DD
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+                return str;
+            }
+            // Nếu Google Sheets trả về chuỗi ISO timestamp (VD: "2026-12-05T17:00:00.000Z")
+            const parsedDate = new Date(str);
+            if (!isNaN(parsedDate.getTime())) {
+                const year = parsedDate.getFullYear();
+                const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+                const day = String(parsedDate.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+            return '';
+        }
+
+        function normalizeTaskFromCloud(raw) {
+            let parsedSubtasks = [];
+            if (Array.isArray(raw.subtasks)) {
+                parsedSubtasks = raw.subtasks;
+            } else if (typeof raw.subtasks === 'string' && raw.subtasks.trim() !== '') {
+                try {
+                    const temp = JSON.parse(raw.subtasks);
+                    if (Array.isArray(temp)) parsedSubtasks = temp;
+                } catch (e) {
+                    parsedSubtasks = [];
+                }
+            }
+
+            const validStatuses = ['todo', 'inprogress', 'done'];
+            const validPriorities = ['high', 'medium', 'low'];
+
+            return {
+                id: String(raw.id || ('task-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6))),
+                title: String(raw.title || 'Công việc chưa đặt tên'),
+                description: String(raw.description || ''),
+                status: validStatuses.includes(raw.status) ? raw.status : 'todo',
+                priority: validPriorities.includes(raw.priority) ? raw.priority : 'medium',
+                category: String(raw.category || 'Cá nhân'),
+                dueDate: normalizeDueDate(raw.dueDate),
+                createdAt: Number(raw.createdAt) || (String(raw.id || '').match(/(\d{13})/) ? Number(RegExp.$1) : Date.now()),
+                subtasks: parsedSubtasks.map((st, idx) => ({
+                    id: String(st.id || `st-${Date.now()}-${idx}`),
+                    text: String(st.text || ''),
+                    done: Boolean(st.done)
+                }))
+            };
+        }
+
+        // Cập nhật thanh trạng thái đồng bộ trên Header
+        function updateSyncStatusUI(state, customMessage = '') {
+            const badge = document.getElementById('syncStatusBadge');
+            const icon = document.getElementById('syncStatusIcon');
+            const text = document.getElementById('syncStatusText');
+            if (!badge || !icon || !text) return;
+
+            switch (state) {
+                case 'loading':
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-sky-900/80 text-sky-200 border border-sky-400/30 transition-all';
+                    icon.className = 'fa-solid fa-arrows-rotate fa-spin text-sky-300';
+                    text.textContent = customMessage || 'Đang tải từ Google Sheets...';
+                    break;
+                case 'saving':
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-900/70 text-amber-200 border border-amber-400/30 transition-all';
+                    icon.className = 'fa-solid fa-cloud-arrow-up fa-bounce text-amber-300';
+                    text.textContent = customMessage || 'Đang lưu lên Sheet...';
+                    break;
+                case 'synced':
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-950/80 text-emerald-200 border border-emerald-400/30 transition-all';
+                    icon.className = 'fa-solid fa-circle-check text-emerald-400';
+                    text.textContent = customMessage || 'Đã đồng bộ với Google Sheets';
+                    break;
+                case 'error':
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-950/90 text-rose-200 border border-rose-400/40 transition-all';
+                    icon.className = 'fa-solid fa-triangle-exclamation text-rose-400';
+                    text.textContent = customMessage || 'Lỗi kết nối Sheet - Đã lưu cục bộ';
+                    break;
+            }
+        }
+
+        // Lên lịch đẩy dữ liệu lên Google Sheets sau 600ms (tránh spam request khi tick liên tục)
+        function scheduleCloudSync() {
+            localStorage.setItem(STORAGE_KEY_DIRTY, 'true');
+            updateSyncStatusUI('saving', 'Chờ đồng bộ lên Sheet...');
+            if (syncDebounceTimer) {
+                clearTimeout(syncDebounceTimer);
+            }
+            syncDebounceTimer = setTimeout(() => {
+                syncToGoogleSheet(false);
+            }, 600);
+        }
+
+        // Đẩy toàn bộ danh sách công việc lên Google Sheets (POST)
+        async function syncToGoogleSheet(isManual = false) {
+            if (syncDebounceTimer) {
+                clearTimeout(syncDebounceTimer);
+                syncDebounceTimer = null;
+            }
+
+            if (isSyncingToCloud) {
+                pendingSyncAfterCurrent = true;
+                return;
+            }
+
+            isSyncingToCloud = true;
+            const snapshotCount = tasks.length;
+            updateSyncStatusUI('saving', 'Đang lưu lên Sheet...');
+
+            try {
+                const payload = tasks.map(t => ({
+                    id: t.id,
+                    title: t.title,
+                    description: t.description || '',
+                    status: t.status,
+                    priority: t.priority,
+                    category: t.category,
+                    dueDate: t.dueDate || '',
+                    subtasks: t.subtasks || [],
+                    createdAt: t.createdAt || Date.now()
+                }));
+
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const result = await response.json();
+                if (result && result.status === 'success') {
+                    localStorage.setItem(STORAGE_KEY_SYNCED_FLAG, 'true');
+                    if (!pendingSyncAfterCurrent) localStorage.removeItem(STORAGE_KEY_DIRTY);
+                    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                    updateSyncStatusUI('synced', `Đã đồng bộ (${nowTime})`);
+                    if (isManual) {
+                        showToast(`Đã đẩy ${snapshotCount} công việc lên Google Sheets!`, 'success');
+                    }
+                } else {
+                    throw new Error(result?.message || 'Phản hồi không hợp lệ từ GAS');
+                }
+            } catch (error) {
+                console.error('Lỗi đồng bộ lên Google Sheets:', error);
+                updateSyncStatusUI('error', 'Lỗi kết nối Sheet - Đã lưu cục bộ');
+                if (isManual) {
+                    showToast('Không thể kết nối Google Sheets. Dữ liệu vẫn an toàn trên máy!', 'error');
+                }
+            } finally {
+                isSyncingToCloud = false;
+                if (pendingSyncAfterCurrent) {
+                    pendingSyncAfterCurrent = false;
+                    syncToGoogleSheet(false);
+                }
+            }
+        }
+
+        // Tải dữ liệu mới nhất từ Google Sheets về ứng dụng (GET)
+        async function loadFromGoogleSheet(isManual = false) {
+            // Còn thay đổi cục bộ chưa đẩy lên Sheet -> đẩy trước, không tải đè mất dữ liệu
+            if (!isManual && localStorage.getItem(STORAGE_KEY_DIRTY) === 'true' && tasks.length > 0) {
+                syncToGoogleSheet(false);
+                return;
+            }
+            updateSyncStatusUI('loading', 'Đang tải từ Google Sheets...');
+            try {
+                // Thêm tham số timestamp tránh trình duyệt cache GET request
+                const urlWithCacheBust = `${GOOGLE_SCRIPT_URL}?t=${Date.now()}`;
+                const response = await fetch(urlWithCacheBust, {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const cloudTasks = await response.json();
+                if (!Array.isArray(cloudTasks)) {
+                    throw new Error('Dữ liệu từ Sheet không đúng định dạng mảng');
+                }
+
+                const hasSyncedBefore = localStorage.getItem(STORAGE_KEY_SYNCED_FLAG) === 'true';
+
+                if (cloudTasks.length > 0 || hasSyncedBefore) {
+                    // Đồng bộ chuẩn xác từ Google Sheets về LocalStorage
+                    tasks = cloudTasks.map(normalizeTaskFromCloud);
+                    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+                    localStorage.setItem(STORAGE_KEY_SYNCED_FLAG, 'true');
+                    localStorage.removeItem(STORAGE_KEY_DIRTY);
+                    syncCategoriesFromTasks();
+                    renderAll();
+                } else if (tasks.length > 0) {
+                    // Sheet trống nhưng máy đã có dữ liệu chưa từng đồng bộ -> đẩy lên Sheet
+                    scheduleCloudSync();
+                } else {
+                    // Lần đầu tiên chạy khi cả Sheet và Local đều trống: nạp bộ dữ liệu mẫu để trải nghiệm ngay
+                    tasks = JSON.parse(JSON.stringify(SAMPLE_TASKS));
+                    saveTasksToStorage(true);
+                    renderAll();
+                }
+
+                const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                updateSyncStatusUI('synced', `Đã đồng bộ (${nowTime})`);
+                if (isManual) {
+                    showToast(`Đã tải ${tasks.length} công việc mới nhất từ Google Sheets!`, 'success');
+                }
+            } catch (error) {
+                console.error('Lỗi tải dữ liệu từ Google Sheets:', error);
+                // Nếu lần đầu mở app mà lỗi mạng và local chưa có gì, nạp dữ liệu mẫu cục bộ
+                if (tasks.length === 0 && !localStorage.getItem(STORAGE_KEY_TASKS)) {
+                    tasks = JSON.parse(JSON.stringify(SAMPLE_TASKS));
+                    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+                    syncCategoriesFromTasks();
+                    renderAll();
+                }
+                updateSyncStatusUI('error', 'Lỗi kết nối Sheet - Đã lưu cục bộ');
+                if (isManual) {
+                    showToast('Lỗi tải dữ liệu từ Google Sheets. Đang hiển thị bản lưu cục bộ.', 'error');
+                }
+            }
+        }
+
+        // ==========================================
+        // 3. HELPER FUNCTIONS (ĐỊNH DẠNG & KIỂM TRA)
+        // ==========================================
+        function isTaskOverdue(task) {
+            if (task.status === 'done' || !task.dueDate) return false;
+            const today = new Date();
+            const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+            return task.dueDate < todayStr;
+        }
+
+        function isTaskDueToday(task) {
+            if (task.status === 'done' || !task.dueDate) return false;
+            const today = new Date();
+            const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+            return task.dueDate === todayStr;
+        }
+
+        function formatDateVN(dateStr) {
+            if (!dateStr) return 'Không có hạn';
+            const [y, m, d] = dateStr.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function getPriorityBadge(priority) {
+            switch (priority) {
+                case 'high':
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Cao
+                            </span>`;
+                case 'medium':
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Trung bình
+                            </span>`;
+                case 'low':
+                default:
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Thấp
+                            </span>`;
+            }
+        }
+
+        function getStatusBadge(status) {
+            switch (status) {
+                case 'todo':
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">
+                                <i class="fa-regular fa-circle text-[10px]"></i>Cần làm
+                            </span>`;
+                case 'inprogress':
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-[#0055aa]">
+                                <i class="fa-solid fa-spinner text-[10px]"></i>Đang làm
+                            </span>`;
+                case 'done':
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700">
+                                <i class="fa-solid fa-check text-[10px]"></i>Hoàn thành
+                            </span>`;
+            }
+        }
+
+        function getCategoryColorClass(category) {
+            const map = {
+                'Giảng dạy': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'Nghiên cứu': 'bg-purple-50 text-purple-700 border-purple-200',
+                'Hành chính': 'bg-cyan-50 text-cyan-700 border-cyan-200',
+                'Cá nhân': 'bg-teal-50 text-teal-700 border-teal-200'
+            };
+            return map[category] || 'bg-blue-50 text-[#003366] border-blue-200';
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>"']/g, function(m) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+            });
+        }
+
+        // ==========================================
+        // 4. RENDER DASHBOARD & BỘ LỌC
+        // ==========================================
+        function updateDashboard() {
+            const total = tasks.length;
+            const inProgress = tasks.filter(t => t.status === 'inprogress').length;
+            const done = tasks.filter(t => t.status === 'done').length;
+            const overdue = tasks.filter(t => isTaskOverdue(t)).length;
+
+            document.getElementById('statTotal').textContent = total;
+            document.getElementById('statInProgress').textContent = inProgress;
+            document.getElementById('statDone').textContent = done;
+            document.getElementById('statOverdue').textContent = overdue;
+
+            const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+            document.getElementById('progressPercentText').textContent = `${percent}%`;
+            document.getElementById('progressDetailText').textContent = `(${done}/${total} công việc hoàn thành)`;
+            document.getElementById('overallProgressBar').style.width = `${percent}%`;
+        }
+
+        function populateCategorySelects() {
+            const filterSelect = document.getElementById('filterCategory');
+            const modalSelect = document.getElementById('taskCategoryInput');
+            const currentFilterVal = filterSelect.value;
+
+            filterSelect.innerHTML = `<option value="all">Tất cả danh mục</option>`;
+            modalSelect.innerHTML = '';
+
+            categories.forEach(cat => {
+                filterSelect.innerHTML += `<option value="${escapeHTML(cat)}">${escapeHTML(cat)}</option>`;
+                modalSelect.innerHTML += `<option value="${escapeHTML(cat)}">${escapeHTML(cat)}</option>`;
+            });
+
+            if (categories.includes(currentFilterVal)) {
+                filterSelect.value = currentFilterVal;
+            }
+        }
+
+        function getFilteredAndSortedTasks() {
+            const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+            const categoryFilter = document.getElementById('filterCategory').value;
+            const priorityFilter = document.getElementById('filterPriority').value;
+            const statusFilter = document.getElementById('filterStatus').value;
+            const sortBy = document.getElementById('sortBy').value;
+
+            // Nút xóa nhanh ô tìm kiếm
+            const clearBtn = document.getElementById('clearSearchBtn');
+            if (keyword.length > 0) clearBtn.classList.remove('hidden');
+            else clearBtn.classList.add('hidden');
+
+            let filtered = tasks.filter(task => {
+                // Tìm kiếm theo tiêu đề, mô tả hoặc tên subtask
+                const matchKeyword = !keyword ||
+                    task.title.toLowerCase().includes(keyword) ||
+                    (task.description && task.description.toLowerCase().includes(keyword)) ||
+                    (task.subtasks && task.subtasks.some(st => st.text.toLowerCase().includes(keyword)));
+
+                const matchCategory = categoryFilter === 'all' || task.category === categoryFilter;
+                const matchPriority = priorityFilter === 'all' || task.priority === priorityFilter;
+
+                let matchStatus = true;
+                if (statusFilter === 'overdue') {
+                    matchStatus = isTaskOverdue(task);
+                } else if (statusFilter !== 'all') {
+                    matchStatus = task.status === statusFilter;
+                }
+
+                return matchKeyword && matchCategory && matchPriority && matchStatus;
+            });
+
+            // Sắp xếp
+            const priorityWeight = { high: 3, medium: 2, low: 1 };
+            filtered.sort((a, b) => {
+                if (sortBy === 'dueDateAsc') {
+                    return (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31');
+                } else if (sortBy === 'dueDateDesc') {
+                    return (b.dueDate || '0000-01-01').localeCompare(a.dueDate || '0000-01-01');
+                } else if (sortBy === 'priorityDesc') {
+                    return (priorityWeight[b.priority] || 0) - (priorityWeight[a.priority] || 0);
+                } else if (sortBy === 'createdDesc') {
+                    return (b.createdAt || 0) - (a.createdAt || 0);
+                }
+                return 0;
+            });
+
+            return filtered;
+        }
+
+        function handleFilterChange() {
+            renderTasks();
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            handleFilterChange();
+        }
+
+        // ==========================================
+        // 5. CHUYỂN CHẾ ĐỘ XEM & RENDER CÔNG VIỆC
+        // ==========================================
+        function switchView(view) {
+            currentView = view;
+            const listContainer = document.getElementById('listViewContainer');
+            const kanbanContainer = document.getElementById('kanbanViewContainer');
+            const btnList = document.getElementById('btnViewList');
+            const btnKanban = document.getElementById('btnViewKanban');
+
+            if (view === 'list') {
+                listContainer.classList.remove('hidden');
+                kanbanContainer.classList.add('hidden');
+                kanbanContainer.classList.remove('grid');
+
+                btnList.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-[#003366] text-white shadow-sm';
+                btnKanban.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-[#003366]';
+            } else {
+                listContainer.classList.add('hidden');
+                kanbanContainer.classList.remove('hidden');
+                kanbanContainer.classList.add('grid');
+
+                btnKanban.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-[#003366] text-white shadow-sm';
+                btnList.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-[#003366]';
+            }
+            renderTasks();
+        }
+
+        function renderAll() {
+            updateDashboard();
+            renderTasks();
+        }
+
+        function renderTasks() {
+            const filteredTasks = getFilteredAndSortedTasks();
+            if (currentView === 'list') {
+                renderListView(filteredTasks);
+            } else {
+                renderKanbanView(filteredTasks);
+            }
+        }
+
+        // Render List View
+        function renderListView(taskList) {
+            const container = document.getElementById('listViewContainer');
+            if (taskList.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl p-12 text-center border border-slate-200/80 shadow-sm">
+                        <div class="w-16 h-16 rounded-2xl bg-blue-50 text-[#0055aa] flex items-center justify-center text-2xl mx-auto mb-3">
+                            <i class="fa-regular fa-folder-open"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-[#003366]">Không tìm thấy công việc phù hợp</h3>
+                        <p class="text-sm text-slate-500 mt-1">Thử thay đổi bộ lọc tìm kiếm hoặc nhấn nút <strong>"Thêm công việc"</strong> để tạo mới.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = taskList.map(task => {
+                const overdue = isTaskOverdue(task);
+                const dueToday = isTaskDueToday(task);
+                const subtasks = task.subtasks || [];
+                const doneSub = subtasks.filter(s => s.done).length;
+                const subPercent = subtasks.length > 0 ? Math.round((doneSub / subtasks.length) * 100) : 0;
+
+                return `
+                <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border ${overdue ? 'border-rose-300 bg-rose-50/15' : (dueToday ? 'border-amber-300 bg-amber-50/15' : 'border-slate-200/80')} hover:border-[#0055aa]/50 transition group">
+                    <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                        <!-- Cột trái: Checkbox hoàn thành nhanh + Nội dung -->
+                        <div class="flex items-start gap-3.5 flex-1">
+                            <button onclick="toggleQuickDone('${task.id}')" title="${task.status === 'done' ? 'Đánh dấu chưa hoàn thành' : 'Đánh dấu hoàn thành'}"
+                                class="mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition
+                                ${task.status === 'done' ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 hover:border-[#0055aa] text-transparent'}">
+                                <i class="fa-solid fa-check text-xs"></i>
+                            </button>
+
+                            <div class="space-y-2 flex-1 min-w-0">
+                                <!-- Nhãn phân loại, ưu tiên, quá hạn / hôm nay -->
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-2.5 py-0.5 rounded-md text-xs font-medium border ${getCategoryColorClass(task.category)}">
+                                        ${escapeHTML(task.category)}
+                                    </span>
+                                    ${getPriorityBadge(task.priority)}
+                                    ${overdue ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-rose-600 text-white animate-pulse"><i class="fa-solid fa-clock"></i> Quá hạn</span>` : ''}
+                                    ${dueToday ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-amber-500 text-white"><i class="fa-solid fa-bell"></i> Hôm nay</span>` : ''}
+                                </div>
+
+                                <!-- Tiêu đề & Mô tả -->
+                                <div>
+                                    <h3 onclick="openTaskModal('${task.id}')" class="text-base font-bold cursor-pointer hover:text-[#0055aa] transition ${task.status === 'done' ? 'line-through text-slate-400' : 'text-[#003366]'}">
+                                        ${escapeHTML(task.title)}
+                                    </h3>
+                                    ${task.description ? `<p class="text-sm text-slate-600 mt-1 line-clamp-2">${escapeHTML(task.description)}</p>` : ''}
+                                </div>
+
+                                <!-- Subtasks Preview (Có thể tick trực tiếp) -->
+                                ${subtasks.length > 0 ? `
+                                    <div class="pt-2 space-y-2 max-w-xl">
+                                        <div class="flex items-center justify-between text-xs text-slate-500">
+                                            <span class="font-medium"><i class="fa-solid fa-list-check mr-1 text-[#0055aa]"></i>Việc nhỏ: ${doneSub}/${subtasks.length}</span>
+                                            <span>${subPercent}%</span>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                            <div class="h-full bg-[#0055aa] rounded-full transition-all" style="width: ${subPercent}%"></div>
+                                        </div>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                                            ${subtasks.map(st => `
+                                                <label class="flex items-center gap-2 text-xs cursor-pointer p-1 rounded-lg hover:bg-slate-50">
+                                                    <input type="checkbox" ${st.done ? 'checked' : ''} onchange="toggleSubtaskDirect('${task.id}', '${st.id}')"
+                                                        class="rounded text-[#0055aa] focus:ring-[#0055aa] cursor-pointer">
+                                                    <span class="${st.done ? 'line-through text-slate-400' : 'text-slate-700'} truncate">${escapeHTML(st.text)}</span>
+                                                </label>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        <!-- Cột phải: Trạng thái, Hạn chót & Nút thao tác -->
+                        <div class="flex flex-row md:flex-col items-center md:items-end justify-between gap-3 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 shrink-0">
+                            <div class="flex items-center gap-2">
+                                <!-- Dropdown đổi trạng thái nhanh -->
+                                <select onchange="changeTaskStatus('${task.id}', this.value)" aria-label="Đổi trạng thái"
+                                    class="text-xs font-semibold rounded-xl px-2.5 py-1.5 border border-slate-200 bg-[#f4f6f9] text-[#003366] focus:outline-none focus:ring-2 focus:ring-[#0055aa] cursor-pointer">
+                                    <option value="todo" ${task.status === 'todo' ? 'selected' : ''}>Cần làm</option>
+                                    <option value="inprogress" ${task.status === 'inprogress' ? 'selected' : ''}>Đang làm</option>
+                                    <option value="done" ${task.status === 'done' ? 'selected' : ''}>Hoàn thành</option>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center gap-3">
+                                <span class="text-xs font-medium flex items-center gap-1.5 ${overdue ? 'text-rose-600 font-bold' : (dueToday ? 'text-amber-600 font-bold' : 'text-slate-500')}">
+                                    <i class="fa-regular fa-calendar"></i>
+                                    ${formatDateVN(task.dueDate)}
+                                </span>
+
+                                <div class="flex items-center gap-1">
+                                    <button onclick="openTaskModal('${task.id}')" title="Chỉnh sửa chi tiết"
+                                        class="p-2 rounded-xl text-slate-500 hover:text-[#0055aa] hover:bg-blue-50 transition">
+                                        <i class="fa-solid fa-pen-to-square text-sm"></i>
+                                    </button>
+                                    <button onclick="confirmDeleteTask('${task.id}')" title="Xóa công việc"
+                                        class="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
+                                        <i class="fa-solid fa-trash-can text-sm"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // Render Kanban View
+        function renderKanbanView(taskList) {
+            const todoList = taskList.filter(t => t.status === 'todo');
+            const inProgressList = taskList.filter(t => t.status === 'inprogress');
+            const doneList = taskList.filter(t => t.status === 'done');
+
+            document.getElementById('countKanbanTodo').textContent = todoList.length;
+            document.getElementById('countKanbanInProgress').textContent = inProgressList.length;
+            document.getElementById('countKanbanDone').textContent = doneList.length;
+
+            document.getElementById('kanbanTodoList').innerHTML = renderKanbanCards(todoList);
+            document.getElementById('kanbanInProgressList').innerHTML = renderKanbanCards(inProgressList);
+            document.getElementById('kanbanDoneList').innerHTML = renderKanbanCards(doneList);
+        }
+
+        function renderKanbanCards(cards) {
+            if (cards.length === 0) {
+                return `<div class="border-2 border-dashed border-slate-300/80 rounded-xl p-6 text-center text-xs text-slate-400">
+                            Kéo thẻ công việc vào đây hoặc thêm mới
+                        </div>`;
+            }
+
+            return cards.map(task => {
+                const overdue = isTaskOverdue(task);
+                const dueToday = isTaskDueToday(task);
+                const subtasks = task.subtasks || [];
+                const doneSub = subtasks.filter(s => s.done).length;
+
+                return `
+                <div draggable="true" ondragstart="handleDragStart(event, '${task.id}')" ondragend="handleDragEnd(event)"
+                    class="task-card bg-white rounded-xl p-4 shadow-sm border ${overdue ? 'border-rose-300' : (dueToday ? 'border-amber-300' : 'border-slate-200/90')} hover:shadow-md hover:border-[#0055aa]/50 transition cursor-grab active:cursor-grabbing space-y-3">
+                    
+                    <!-- Top row: Danh mục & Ưu tiên -->
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-medium border ${getCategoryColorClass(task.category)}">
+                            ${escapeHTML(task.category)}
+                        </span>
+                        ${getPriorityBadge(task.priority)}
+                    </div>
+
+                    <!-- Tiêu đề & Mô tả -->
+                    <div>
+                        <h4 onclick="openTaskModal('${task.id}')" class="text-sm font-bold cursor-pointer hover:text-[#0055aa] leading-snug ${task.status === 'done' ? 'line-through text-slate-400' : 'text-[#003366]'}">
+                            ${escapeHTML(task.title)}
+                        </h4>
+                        ${task.description ? `<p class="text-xs text-slate-500 mt-1 line-clamp-2">${escapeHTML(task.description)}</p>` : ''}
+                    </div>
+
+                    <!-- Subtasks progress -->
+                    ${subtasks.length > 0 ? `
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-[11px] text-slate-500">
+                                <span><i class="fa-solid fa-list-check mr-1 text-[#0055aa]"></i>Checklist</span>
+                                <span class="font-semibold">${doneSub}/${subtasks.length}</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full bg-[#0055aa] rounded-full" style="width: ${Math.round((doneSub / subtasks.length) * 100)}%"></div>
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <!-- Bottom row: Hạn chót & Nút chuyển nhanh -->
+                    <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-medium flex items-center gap-1 ${overdue ? 'text-rose-600 font-bold' : (dueToday ? 'text-amber-600 font-bold' : 'text-slate-500')}">
+                            <i class="fa-regular fa-calendar"></i>
+                            ${formatDateVN(task.dueDate)}
+                            ${overdue ? '(Quá hạn)' : (dueToday ? '(Hôm nay)' : '')}
+                        </span>
+
+                        <div class="flex items-center gap-1">
+                            <!-- Nút di chuyển nhanh giữa các cột cho mobile/desktop -->
+                            ${task.status !== 'todo' ? `
+                                <button onclick="moveKanbanStep('${task.id}', -1)" title="Chuyển lùi trạng thái" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                </button>
+                            ` : ''}
+                            ${task.status !== 'done' ? `
+                                <button onclick="moveKanbanStep('${task.id}', 1)" title="Chuyển tiến trạng thái" class="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0055aa] text-xs">
+                                    <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            ` : ''}
+                            <button onclick="openTaskModal('${task.id}')" title="Sửa" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-[#0055aa] text-xs">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button onclick="confirmDeleteTask('${task.id}')" title="Xóa" class="p-1.5 rounded-lg hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // 6. KÉO THẢ KANBAN (DRAG & DROP)
+        // ==========================================
+        function handleDragStart(event, taskId) {
+            draggedTaskId = taskId;
+            event.currentTarget.classList.add('dragging');
+            event.dataTransfer.effectAllowed = 'move';
+        }
+
+        function handleDragEnd(event) {
+            event.currentTarget.classList.remove('dragging');
+            document.querySelectorAll('.kanban-col').forEach(col => col.classList.remove('drag-over'));
+        }
+
+        function handleDragOver(event) {
+            event.preventDefault();
+            event.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(event) {
+            if (event.currentTarget.contains(event.relatedTarget)) return;
+            event.currentTarget.classList.remove('drag-over');
+        }
+
+        function handleDrop(event, newStatus) {
+            event.preventDefault();
+            event.currentTarget.classList.remove('drag-over');
+            if (!draggedTaskId) return;
+
+            changeTaskStatus(draggedTaskId, newStatus);
+            draggedTaskId = null;
+        }
+
+        function moveKanbanStep(taskId, direction) {
+            const order = ['todo', 'inprogress', 'done'];
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+            const idx = order.indexOf(task.status);
+            const nextIdx = idx + direction;
+            if (nextIdx >= 0 && nextIdx < order.length) {
+                changeTaskStatus(taskId, order[nextIdx]);
+            }
+        }
+
+        // ==========================================
+        // 7. THAO TÁC CRUD CÔNG VIỆC & SUBTASKS
+        // ==========================================
+        function toggleQuickDone(taskId) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+            task.status = task.status === 'done' ? 'todo' : 'done';
+            saveTasksToStorage();
+            renderAll();
+            showToast(task.status === 'done' ? 'Đã đánh dấu hoàn thành công việc!' : 'Đã mở lại công việc.', 'success');
+        }
+
+        function changeTaskStatus(taskId, newStatus) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task || task.status === newStatus) return;
+            task.status = newStatus;
+            saveTasksToStorage();
+            renderAll();
+
+            const statusLabels = { todo: 'Cần làm', inprogress: 'Đang làm', done: 'Hoàn thành' };
+            showToast(`Đã chuyển trạng thái sang "${statusLabels[newStatus]}"`, 'info');
+        }
+
+        function toggleSubtaskDirect(taskId, subtaskId) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task || !task.subtasks) return;
+            const st = task.subtasks.find(s => s.id === subtaskId);
+            if (st) {
+                st.done = !st.done;
+                saveTasksToStorage();
+                renderAll();
+            }
+        }
+
+        // Mở Modal Thêm / Sửa
+        function openTaskModal(taskId = null) {
+            const modal = document.getElementById('taskModal');
+            const titleEl = document.getElementById('modalTitle');
+            document.getElementById('customCategoryBox').classList.add('hidden');
+            populateCategorySelects();
+
+            if (taskId) {
+                const task = tasks.find(t => t.id === taskId);
+                if (!task) return;
+                titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i><span>Chỉnh sửa công việc</span>`;
+                document.getElementById('taskId').value = task.id;
+                document.getElementById('taskTitleInput').value = task.title;
+                document.getElementById('taskDescInput').value = task.description || '';
+                document.getElementById('taskCategoryInput').value = task.category;
+                document.getElementById('taskPriorityInput').value = task.priority;
+                document.getElementById('taskStatusInput').value = task.status;
+                document.getElementById('taskDueDateInput').value = task.dueDate || '';
+                modalSubtasks = JSON.parse(JSON.stringify(task.subtasks || []));
+            } else {
+                titleEl.innerHTML = `<i class="fa-solid fa-circle-plus"></i><span>Thêm công việc mới</span>`;
+                document.getElementById('taskForm').reset();
+                document.getElementById('taskId').value = '';
+                document.getElementById('taskDueDateInput').value = getRelativeDate(3);
+                modalSubtasks = [];
+            }
+
+            renderModalSubtasks();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('taskTitleInput').focus(), 100);
+        }
+
+        function closeTaskModal() {
+            const modal = document.getElementById('taskModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Quản lý danh mục tùy chỉnh trong Modal
+        function toggleCustomCategoryBox() {
+            const box = document.getElementById('customCategoryBox');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                document.getElementById('newCategoryName').focus();
+            }
+        }
+
+        function addCustomCategory() {
+            const input = document.getElementById('newCategoryName');
+            const name = input.value.trim();
+            if (!name) {
+                showToast('Vui lòng nhập tên danh mục!', 'error');
+                return;
+            }
+            if (!categories.includes(name)) {
+                categories.push(name);
+                saveCategoriesToStorage();
+                populateCategorySelects();
+            }
+            document.getElementById('taskCategoryInput').value = name;
+            input.value = '';
+            document.getElementById('customCategoryBox').classList.add('hidden');
+            showToast(`Đã thêm danh mục "${name}"`, 'success');
+        }
+
+        // Quản lý Subtasks trong Modal
+        function addModalSubtask() {
+            const input = document.getElementById('newSubtaskInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            modalSubtasks.push({
+                id: 'st-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                text: text,
+                done: false
+            });
+            input.value = '';
+            renderModalSubtasks();
+        }
+
+        function toggleModalSubtask(index) {
+            modalSubtasks[index].done = !modalSubtasks[index].done;
+            renderModalSubtasks();
+        }
+
+        function removeModalSubtask(index) {
+            modalSubtasks.splice(index, 1);
+            renderModalSubtasks();
+        }
+
+        function renderModalSubtasks() {
+            const list = document.getElementById('modalSubtaskList');
+            document.getElementById('modalSubtaskCount').textContent = `${modalSubtasks.length} mục`;
+
+            if (modalSubtasks.length === 0) {
+                list.innerHTML = `<li class="text-xs text-slate-400 italic py-2 text-center bg-slate-50 rounded-xl">Chưa có việc nhỏ nào được thêm</li>`;
+                return;
+            }
+
+            list.innerHTML = modalSubtasks.map((st, idx) => `
+                <li class="flex items-center justify-between gap-2 bg-[#f4f6f9] px-3 py-2 rounded-xl border border-slate-200/70">
+                    <label class="flex items-center gap-2.5 flex-1 cursor-pointer min-w-0">
+                        <input type="checkbox" ${st.done ? 'checked' : ''} onchange="toggleModalSubtask(${idx})"
+                            class="rounded text-[#0055aa] focus:ring-[#0055aa]">
+                        <span class="text-sm ${st.done ? 'line-through text-slate-400' : 'text-slate-700'} truncate">${escapeHTML(st.text)}</span>
+                    </label>
+                    <button type="button" onclick="removeModalSubtask(${idx})" class="text-slate-400 hover:text-rose-600 p-1">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </li>
+            `).join('');
+        }
+
+        // Lưu công việc (Tạo mới hoặc Cập nhật)
+        function saveTask(event) {
+            event.preventDefault();
+            const id = document.getElementById('taskId').value;
+            const title = document.getElementById('taskTitleInput').value.trim();
+            const description = document.getElementById('taskDescInput').value.trim();
+            const category = document.getElementById('taskCategoryInput').value;
+            const priority = document.getElementById('taskPriorityInput').value;
+            const status = document.getElementById('taskStatusInput').value;
+            const dueDate = document.getElementById('taskDueDateInput').value;
+
+            if (!title) {
+                showToast('Tiêu đề công việc không được để trống!', 'error');
+                return;
+            }
+
+            if (id) {
+                // Cập nhật
+                const idx = tasks.findIndex(t => t.id === id);
+                if (idx !== -1) {
+                    tasks[idx] = {
+                        ...tasks[idx],
+                        title,
+                        description,
+                        category,
+                        priority,
+                        status,
+                        dueDate,
+                        subtasks: modalSubtasks
+                    };
+                    showToast('Đã cập nhật thông tin công việc!', 'success');
+                }
+            } else {
+                // Tạo mới
+                const newTask = {
+                    id: 'task-' + Date.now(),
+                    title,
+                    description,
+                    category,
+                    priority,
+                    status,
+                    dueDate,
+                    createdAt: Date.now(),
+                    subtasks: modalSubtasks
+                };
+                tasks.unshift(newTask);
+                showToast('Đã thêm công việc mới thành công!', 'success');
+            }
+
+            saveTasksToStorage();
+            closeTaskModal();
+            renderAll();
+        }
+
+        // ==========================================
+        // 8. XÁC NHẬN XÓA & KHÔI PHỤC DỮ LIỆU MẪU
+        // ==========================================
+        function confirmDeleteTask(taskId) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+
+            openConfirmModal(
+                'Xóa công việc',
+                `Bạn có chắc chắn muốn xóa công việc "${task.title}"? Thao tác này không thể hoàn tác.`,
+                () => {
+                    tasks = tasks.filter(t => t.id !== taskId);
+                    saveTasksToStorage();
+                    renderAll();
+                    showToast('Đã xóa công việc.', 'info');
+                }
+            );
+        }
+
+        function openResetModal() {
+            openConfirmModal(
+                'Khôi phục dữ liệu mẫu',
+                'Toàn bộ công việc hiện tại sẽ được thay thế bằng bộ dữ liệu mẫu ban đầu. Bạn có muốn tiếp tục?',
+                () => {
+                    tasks = JSON.parse(JSON.stringify(SAMPLE_TASKS));
+                    categories = [...DEFAULT_CATEGORIES];
+                    saveTasksToStorage();
+                    saveCategoriesToStorage();
+                    populateCategorySelects();
+                    renderAll();
+                    showToast('Đã khôi phục dữ liệu mẫu ban đầu!', 'success');
+                }
+            );
+        }
+
+        function openConfirmModal(title, message, onConfirmCallback) {
+            const modal = document.getElementById('confirmModal');
+            document.getElementById('confirmModalTitle').textContent = title;
+            document.getElementById('confirmModalMessage').textContent = message;
+
+            const actionBtn = document.getElementById('confirmModalActionBtn');
+            actionBtn.onclick = () => {
+                onConfirmCallback();
+                closeConfirmModal();
+            };
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ==========================================
+        // 9. XUẤT / NHẬP DỮ LIỆU JSON (SAO LƯU)
+        // ==========================================
+        function exportData() {
+            try {
+                const backupPayload = {
+                    app: 'TaskFlow Pro',
+                    exportedAt: new Date().toISOString(),
+                    categories: categories,
+                    tasks: tasks
+                };
+                const dataStr = JSON.stringify(backupPayload, null, 2);
+                const blob = new Blob([dataStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `TaskFlow_Backup_${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast('Đã xuất tệp sao lưu JSON thành công!', 'success');
+            } catch (err) {
+                showToast('Có lỗi xảy ra khi xuất dữ liệu.', 'error');
+            }
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || !Array.isArray(parsed.tasks)) {
+                        throw new Error('Cấu trúc tệp JSON không hợp lệ.');
+                    }
+                    tasks = parsed.tasks.map(normalizeTaskFromCloud);
+                    if (Array.isArray(parsed.categories) && parsed.categories.length > 0) {
+                        categories = parsed.categories;
+                    }
+                    saveTasksToStorage(true);
+                    saveCategoriesToStorage();
+                    populateCategorySelects();
+                    renderAll();
+                    showToast(`Đã nhập và đồng bộ ${tasks.length} công việc!`, 'success');
+                } catch (err) {
+                    showToast('Tệp JSON không đúng định dạng sao lưu!', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // ==========================================
+        // 10. HỆ THỐNG THÔNG BÁO TOAST
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-[#003366] text-white border-l-4 border-emerald-400',
+                info: 'bg-[#0055aa] text-white border-l-4 border-sky-300',
+                error: 'bg-rose-700 text-white border-l-4 border-rose-300'
+            };
+
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                info: 'fa-circle-info text-sky-200',
+                error: 'fa-triangle-exclamation text-rose-200'
+            };
+
+            toast.className = `${styles[type] || styles.success} px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icons[type] || icons.success} text-base"></i>
+                <span class="flex-1">${escapeHTML(message)}</span>
+            `;
+
+            container.appendChild(toast);
+
+            // Hiệu ứng xuất hiện
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Tự động ẩn sau 3 giây
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
